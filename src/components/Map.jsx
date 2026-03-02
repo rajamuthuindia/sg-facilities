@@ -1,43 +1,53 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { MapContainer, TileLayer, Marker, useMap } from "react-leaflet";
+import { useState, useEffect, useCallback } from "react";
+import { MapContainer, TileLayer, Marker, Circle, useMap } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
 import MapSearch from "./MapSearch";
 import FacilityBottomSheet from "./FacilityBottomSheet";
+import { Locate } from "lucide-react";
 
-// Custom icons based on theme
-const getIconForTheme = (theme) => {
-    let color = "#2563eb"; // default blue
+// Confirmed valid queryNames from OneMap retrieveTheme API
+export const THEMES = [
+    { queryName: "ssot_hawkercentres", label: "Hawker Centre", color: "#f59e0b", emoji: "🍜" },
+    { queryName: "nparks_parks", label: "Park", color: "#10b981", emoji: "🌳" },
+    { queryName: "communityclubs", label: "Community Club", color: "#8b5cf6", emoji: "🏫" },
+    { queryName: "libraries", label: "Library", color: "#3b82f6", emoji: "📚" },
+    { queryName: "museum", label: "Museum", color: "#ec4899", emoji: "🏛️" },
+    { queryName: "sportsg_sport_facilities", label: "Sports Facility", color: "#06b6d4", emoji: "🏅" },
+    { queryName: "vaccination_polyclinics", label: "Polyclinic", color: "#ef4444", emoji: "🏥" },
+];
 
-    if (theme === "hawker_centres") color = "#f59e0b"; // orange
-    if (theme === "park_facilities" || theme === "nationalparks") color = "#10b981"; // green
-    if (theme === "mrt_stations") color = "#ef4444"; // red
-    if (theme === "libraries") color = "#8b5cf6"; // purple
+const getIconForColor = (color) => new L.DivIcon({
+    html: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 40" width="32" height="40">
+    <path d="M16 0C7.163 0 0 7.163 0 16c0 10 16 24 16 24s16-14 16-24C32 7.163 24.837 0 16 0z" fill="${color}"/>
+    <circle cx="16" cy="16" r="7" fill="white"/>
+  </svg>`,
+    className: "",
+    iconSize: [32, 40],
+    iconAnchor: [16, 40],
+    popupAnchor: [0, -40],
+});
 
-    const svgIcon = `
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="${color}" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
-      <circle cx="12" cy="10" r="3"></circle>
-    </svg>`;
-
-    return new L.DivIcon({
-        html: svgIcon,
-        className: "custom-leaflet-icon",
-        iconSize: [32, 32],
-        iconAnchor: [16, 32],
-    });
-};
+const myLocationIcon = new L.DivIcon({
+    html: `<div style="
+    width: 18px; height: 18px;
+    background: #2563eb;
+    border: 3px solid white;
+    border-radius: 50%;
+    box-shadow: 0 0 0 4px rgba(37,99,235,0.3);
+  "></div>`,
+    className: "",
+    iconSize: [18, 18],
+    iconAnchor: [9, 9],
+});
 
 function MapController({ center, zoom }) {
     const map = useMap();
     useEffect(() => {
         if (center) {
-            map.setView(center, zoom || map.getZoom(), {
-                animate: true,
-                duration: 1
-            });
+            map.setView(center, zoom || map.getZoom(), { animate: true, duration: 0.8 });
         }
     }, [center, zoom, map]);
     return null;
@@ -45,142 +55,184 @@ function MapController({ center, zoom }) {
 
 export default function Map() {
     const sgCenter = [1.3521, 103.8198];
-    const [facilities, setFacilities] = useState([]);
+    const [allFacilities, setAllFacilities] = useState({});   // keyed by queryName
+    const [activeThemes, setActiveThemes] = useState(new Set(THEMES.map(t => t.queryName)));
+    const [loadedThemes, setLoadedThemes] = useState(new Set());
+    const [loadingThemes, setLoadingThemes] = useState(new Set());
     const [selectedFacility, setSelectedFacility] = useState(null);
-    const [isLoading, setIsLoading] = useState(false);
-    const [mapCenter, setMapCenter] = useState(sgCenter);
-
-    const themesToLoad = [
-        "hawker_centres", "mrt_stations", "park_facilities",
-        "libraries", "communityclubs", "museum", "swimming_pools", "polyclinics"
-    ];
+    const [mapCenter, setMapCenter] = useState(null);
+    const [mapZoom, setMapZoom] = useState(null);
+    const [userLocation, setUserLocation] = useState(null);
+    const [locating, setLocating] = useState(false);
+    const [searchQuery, setSearchQuery] = useState("");
 
     useEffect(() => {
-        loadInitialData();
+        goToCurrentLocation(true);
+        // Load all themes on mount
+        THEMES.forEach(t => fetchTheme(t.queryName));
     }, []);
 
-    const fetchThemeData = async (theme) => {
+    const goToCurrentLocation = useCallback((silent = false) => {
+        if (!navigator.geolocation) return;
+        if (!silent) setLocating(true);
+        navigator.geolocation.getCurrentPosition(
+            (pos) => {
+                const { latitude, longitude } = pos.coords;
+                setUserLocation([latitude, longitude]);
+                setMapCenter([latitude, longitude]);
+                setMapZoom(15);
+                if (!silent) setLocating(false);
+            },
+            () => { if (!silent) setLocating(false); },
+            { enableHighAccuracy: true, timeout: 8000 }
+        );
+    }, []);
+
+    const parseThemeData = (data, queryName) => {
+        if (!data.SrchResults || data.SrchResults.length < 2) return [];
+        return data.SrchResults.slice(1)
+            .filter(item => item.LatLng)
+            .map(item => {
+                const [lat, lng] = item.LatLng.split(",").map(parseFloat);
+                if (isNaN(lat) || isNaN(lng)) return null;
+                const themeConfig = THEMES.find(t => t.queryName === queryName);
+                return {
+                    id: `${queryName}-${item.NAME}-${lat}-${lng}`,
+                    name: item.NAME || "Unknown",
+                    type: themeConfig?.label || queryName,
+                    color: themeConfig?.color || "#2563eb",
+                    queryName,
+                    lat, lng,
+                    address: [item.ADDRESSBLOCKHOUSENUMBER, item.ADDRESSSTREETNAME]
+                        .filter(Boolean).join(" ") || item.DESCRIPTION || "",
+                };
+            })
+            .filter(Boolean);
+    };
+
+    const fetchTheme = async (queryName) => {
+        if (loadedThemes.has(queryName) || loadingThemes.has(queryName)) return;
+        setLoadingThemes(prev => new Set([...prev, queryName]));
         try {
-            const res = await fetch(`/api/facilities?theme=${theme}`);
-            if (!res.ok) return [];
+            const res = await fetch(`/api/facilities?theme=${queryName}`);
             const data = await res.json();
-
-            // Parse Onemap response structure
-            if (data && data.SrchResults && data.SrchResults.length > 0) {
-                // First item is often metadata
-                const items = data.SrchResults.slice(1).map(item => {
-                    // Normalize coordinates depending on Onemap's exact response structure
-                    const lat = parseFloat(item.LatLng?.split(',')[0] || item.Y || item.LATITUDE);
-                    const lng = parseFloat(item.LatLng?.split(',')[1] || item.X || item.LONGITUDE);
-
-                    return {
-                        id: item.NAME || `${lat}-${lng}`,
-                        name: item.NAME || item.DESCRIPTION || "Unknown Facility",
-                        type: theme.replace('_', ' '),
-                        lat,
-                        lng,
-                        address: item.ADDRESSSTREETNAME || item.ADDRESS || item.BLK_NO,
-                        itemData: item
-                    };
-                }).filter(f => !isNaN(f.lat) && !isNaN(f.lng));
-
-                return items;
-            }
-            return [];
-        } catch (e) {
-            console.error(`Error loading theme ${theme}:`, e);
-            return [];
+            const facilities = parseThemeData(data, queryName);
+            setAllFacilities(prev => ({ ...prev, [queryName]: facilities }));
+            setLoadedThemes(prev => new Set([...prev, queryName]));
+        } catch {
+            setAllFacilities(prev => ({ ...prev, [queryName]: [] }));
         }
+        setLoadingThemes(prev => { const s = new Set(prev); s.delete(queryName); return s; });
     };
 
-    const loadInitialData = async () => {
-        setIsLoading(true);
-        // Load a few essential themes first so app is fast
-        const initialThemes = ["hawker_centres", "park_facilities", "polyclinics"];
-
-        let allData = [];
-        for (const theme of initialThemes) {
-            const data = await fetchThemeData(theme);
-            allData = [...allData, ...data];
-        }
-
-        setFacilities(allData);
-        setIsLoading(false);
-    };
-
-    const handleSearch = async (query) => {
-        if (!query) return;
-        setIsLoading(true);
-
-        // In a real app we might call a search API, but here we can just 
-        // fetch a specific theme or filter existing data
-        // Let's check if the query matches a theme
-        const matchingTheme = themesToLoad.find(t => t.includes(query.toLowerCase().replace(' ', '_')));
-
-        if (matchingTheme) {
-            const data = await fetchThemeData(matchingTheme);
-            setFacilities(data);
-            if (data.length > 0) {
-                setMapCenter([data[0].lat, data[0].lng]);
+    const toggleTheme = (queryName) => {
+        setActiveThemes(prev => {
+            const next = new Set(prev);
+            if (next.has(queryName)) {
+                next.delete(queryName);
+            } else {
+                next.add(queryName);
+                fetchTheme(queryName);
             }
-        } else {
-            // Filter existing
-            const filtered = facilities.filter(f =>
-                f.name.toLowerCase().includes(query.toLowerCase()) ||
-                f.type.toLowerCase().includes(query.toLowerCase())
-            );
-            if (filtered.length > 0) {
-                setFacilities(filtered);
-                setMapCenter([filtered[0].lat, filtered[0].lng]);
-            }
-        }
-
-        setIsLoading(false);
+            return next;
+        });
     };
 
-    const handleMarkerClick = (facility) => {
-        setSelectedFacility(facility);
-        setMapCenter([facility.lat, facility.lng]);
-    };
+    // Compute visible markers
+    const visibleFacilities = Object.entries(allFacilities)
+        .filter(([queryName]) => activeThemes.has(queryName))
+        .flatMap(([, facs]) => facs)
+        .filter(fac => {
+            if (!searchQuery) return true;
+            const q = searchQuery.toLowerCase();
+            return fac.name.toLowerCase().includes(q) || fac.address.toLowerCase().includes(q) || fac.type.toLowerCase().includes(q);
+        });
+
+    const totalLoaded = Object.values(allFacilities).flat().length;
+    const isLoading = loadingThemes.size > 0;
 
     return (
-        <div style={{ position: 'relative', width: '100%', height: '100%' }}>
-            <MapSearch onSearch={handleSearch} />
+        <div style={{ position: "relative", width: "100%", height: "100%" }}>
+            <MapSearch
+                isLoading={isLoading}
+                facilityCount={visibleFacilities.length}
+                searchQuery={searchQuery}
+                onSearch={setSearchQuery}
+                themes={THEMES}
+                activeThemes={activeThemes}
+                onToggleTheme={toggleTheme}
+                loadedThemes={loadedThemes}
+            />
 
-            {isLoading && (
-                <div style={{
-                    position: 'absolute', top: '5rem', left: '50%', transform: 'translateX(-50%)',
-                    zIndex: 1000, background: 'var(--primary-color)', color: 'white',
-                    padding: '0.5rem 1rem', borderRadius: '20px', fontSize: '0.875rem', fontWeight: 600,
-                    boxShadow: 'var(--shadow-md)'
-                }}>
-                    Loading facilities...
-                </div>
-            )}
+            {/* Current Location Button */}
+            <button
+                onClick={() => goToCurrentLocation(false)}
+                aria-label="Go to my location"
+                style={{
+                    position: "absolute",
+                    bottom: "2rem",
+                    right: "1.5rem",
+                    zIndex: 1000,
+                    width: "52px",
+                    height: "52px",
+                    borderRadius: "50%",
+                    border: "none",
+                    background: "var(--glass-bg)",
+                    backdropFilter: "blur(12px)",
+                    WebkitBackdropFilter: "blur(12px)",
+                    boxShadow: "var(--shadow-lg)",
+                    cursor: "pointer",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    transition: "transform 0.2s",
+                    color: locating ? "var(--primary-color)" : "var(--text-primary)",
+                }}
+                onMouseEnter={e => e.currentTarget.style.transform = "scale(1.1)"}
+                onMouseLeave={e => e.currentTarget.style.transform = "scale(1)"}
+            >
+                <Locate size={22} style={locating ? { animation: "spin 1s linear infinite" } : {}} />
+            </button>
 
-            <MapContainer center={sgCenter} zoom={12} zoomControl={false} style={{ height: "100%", width: "100%" }}>
-                <MapController center={mapCenter} />
+            <MapContainer
+                center={sgCenter}
+                zoom={12}
+                zoomControl={false}
+                style={{ height: "100%", width: "100%" }}
+            >
+                <MapController center={mapCenter} zoom={mapZoom} />
                 <TileLayer
-                    attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+                    attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
                     url="https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png"
                 />
 
-                {facilities.map((fac, i) => (
+                {userLocation && (
+                    <>
+                        <Circle
+                            center={userLocation}
+                            radius={100}
+                            pathOptions={{ color: "#2563eb", fillColor: "#2563eb", fillOpacity: 0.1, weight: 1 }}
+                        />
+                        <Marker position={userLocation} icon={myLocationIcon} />
+                    </>
+                )}
+
+                {visibleFacilities.map((fac) => (
                     <Marker
-                        key={`${fac.id}-${i}`}
+                        key={fac.id}
                         position={[fac.lat, fac.lng]}
-                        icon={getIconForTheme(fac.type.replace(' ', '_'))}
-                        eventHandlers={{
-                            click: () => handleMarkerClick(fac),
-                        }}
+                        icon={getIconForColor(fac.color)}
+                        eventHandlers={{ click: () => { setSelectedFacility(fac); setMapCenter([fac.lat, fac.lng]); setMapZoom(null); } }}
                     />
                 ))}
             </MapContainer>
 
-            <FacilityBottomSheet
-                facility={selectedFacility}
-                onClose={() => setSelectedFacility(null)}
-            />
+            {selectedFacility && (
+                <FacilityBottomSheet
+                    facility={selectedFacility}
+                    onClose={() => setSelectedFacility(null)}
+                />
+            )}
         </div>
     );
 }

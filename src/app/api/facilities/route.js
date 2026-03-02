@@ -7,7 +7,6 @@ let tokenExpiry = null;
 async function getValidToken() {
     const now = Date.now();
 
-    // If token exists and is not expired (buffer of 5 mins)
     if (cachedToken && tokenExpiry && now < tokenExpiry - 300000) {
         return cachedToken;
     }
@@ -19,33 +18,25 @@ async function getValidToken() {
         throw new Error("Missing OneMap credentials in environment variables.");
     }
 
-    try {
-        const response = await fetch("https://www.onemap.gov.sg/api/auth/post/getToken", {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json",
-            },
-            body: JSON.stringify({ email, password }),
-        });
+    const response = await fetch("https://www.onemap.gov.sg/api/auth/post/getToken", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password }),
+    });
 
-        if (!response.ok) {
-            throw new Error(`Failed to fetch auth token: ${response.status}`);
-        }
-
-        const data = await response.json();
-
-        if (data.access_token) {
-            cachedToken = data.access_token;
-            // Convert expiry from string (unix timestamp in seconds) to milliseconds
-            tokenExpiry = parseInt(data.expiry_timestamp) * 1000;
-            return cachedToken;
-        } else {
-            throw new Error("Invalid format in auth response.");
-        }
-    } catch (error) {
-        console.error("Auth Token Fetch Error:", error);
-        throw error;
+    if (!response.ok) {
+        throw new Error(`Failed to fetch auth token: ${response.status}`);
     }
+
+    const data = await response.json();
+
+    if (!data.access_token) {
+        throw new Error("Invalid auth response from OneMap.");
+    }
+
+    cachedToken = data.access_token;
+    tokenExpiry = parseInt(data.expiry_timestamp) * 1000;
+    return cachedToken;
 }
 
 export async function GET(request) {
@@ -59,32 +50,33 @@ export async function GET(request) {
 
         const token = await getValidToken();
 
-        // The OneMap API requires extents for retrieveTheme
-        // Using extents that cover all of Singapore
-        const extents = "1.156,103.605,1.483,104.085";
-
-        // Using getAllThemesInfo allows us to retrieve all data points for a specific theme or all themes
-        const url = `https://www.onemap.gov.sg/api/public/themesvc/getAllThemesInfo?queryName=${theme}`;
+        const url = `https://www.onemap.gov.sg/api/public/themesvc/retrieveTheme?queryName=${theme}`;
 
         const response = await fetch(url, {
+            method: "GET",
             headers: {
-                Authorization: `Bearer ${token}`,
+                "Authorization": `Bearer ${token}`,
             },
-            // Ensure we don't cache aggressively at the Next.js edge for dynamic user requests
-            cache: "no-store"
+            cache: "no-store",
         });
 
-        if (!response.ok) {
-            return NextResponse.json(
-                { error: `OneMap API responded with status: ${response.status}` },
-                { status: response.status }
-            );
+        const text = await response.text();
+
+        let mapData;
+        try {
+            mapData = JSON.parse(text);
+        } catch {
+            return NextResponse.json({ error: "Failed to parse OneMap response", raw: text.slice(0, 200) }, { status: 500 });
         }
 
-        const mapData = await response.json();
+        // OneMap returns json with "error" key if theme is not found
+        if (mapData.error) {
+            return NextResponse.json({ error: mapData.error, theme }, { status: 404 });
+        }
+
         return NextResponse.json(mapData);
     } catch (error) {
         console.error("Facilities API Error:", error.message);
-        return NextResponse.json({ error: "Failed to fetch map data" }, { status: 500 });
+        return NextResponse.json({ error: error.message }, { status: 500 });
     }
 }

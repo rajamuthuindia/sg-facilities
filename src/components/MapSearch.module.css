@@ -1,11 +1,22 @@
-.searchContainer {
+.container {
     position: absolute;
-    top: 2rem;
+    top: 1.5rem;
     left: 50%;
     transform: translateX(-50%);
     z-index: 1000;
-    width: 90%;
-    max-width: 400px;
+    width: 92%;
+    max-width: 520px;
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+}
+
+.searchBar {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.75rem 1rem;
+    border-radius: 50px;
 }
 
 .searchInput {
@@ -13,11 +24,73 @@
     background: transparent;
     outline: none;
     color: var(--text-primary);
-    font-size: 1rem;
+    font-size: 0.95rem;
     width: 100%;
     font-family: var(--font-inter), sans-serif;
 }
 
 .searchInput::placeholder {
     color: var(--text-secondary);
+}
+
+.badge {
+    background: var(--primary-color);
+    color: white;
+    font-size: 0.75rem;
+    font-weight: 700;
+    padding: 0.15rem 0.5rem;
+    border-radius: 20px;
+    white-space: nowrap;
+}
+
+/* Chips row */
+.chipsRow {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    padding: 0 0.25rem;
+}
+
+.chip {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.35rem 0.75rem;
+    border-radius: 50px;
+    border: 1.5px solid var(--glass-border);
+    background: var(--glass-bg);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    font-size: 0.8rem;
+    font-weight: 600;
+    font-family: var(--font-inter), sans-serif;
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: all 0.18s ease;
+    white-space: nowrap;
+    box-shadow: var(--shadow-sm);
+}
+
+.chip:hover {
+    transform: translateY(-1px);
+    box-shadow: var(--shadow-md);
+}
+
+.chipActive {
+    font-weight: 700;
+}
+
+@keyframes spin {
+    from {
+        transform: rotate(0deg);
+    }
+
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+.spinner {
+    animation: spin 1s linear infinite;
+    flex-shrink: 0;
 }

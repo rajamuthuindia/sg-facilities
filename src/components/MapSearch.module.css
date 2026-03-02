@@ -1,67 +1,57 @@
 .container {
     position: absolute;
-    top: 1.5rem;
+    top: 1.25rem;
     left: 50%;
     transform: translateX(-50%);
     z-index: 1000;
-    width: 92%;
-    max-width: 520px;
+    width: 95%;
+    max-width: 560px;
     display: flex;
     flex-direction: column;
-    gap: 0.6rem;
-}
-
-.searchBar {
-    display: flex;
+    gap: 0.5rem;
     align-items: center;
-    gap: 0.6rem;
-    padding: 0.75rem 1rem;
-    border-radius: 50px;
 }
 
-.searchInput {
-    border: none;
-    background: transparent;
-    outline: none;
-    color: var(--text-primary);
-    font-size: 0.95rem;
-    width: 100%;
-    font-family: var(--font-inter), sans-serif;
-}
-
-.searchInput::placeholder {
-    color: var(--text-secondary);
+.statusRow {
+    display: flex;
+    justify-content: center;
 }
 
 .badge {
-    background: var(--primary-color);
-    color: white;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    background: var(--glass-bg);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 1px solid var(--glass-border);
+    color: var(--text-secondary);
     font-size: 0.75rem;
-    font-weight: 700;
-    padding: 0.15rem 0.5rem;
+    font-weight: 600;
+    padding: 0.25rem 0.75rem;
     border-radius: 20px;
-    white-space: nowrap;
+    box-shadow: var(--shadow-sm);
+    font-family: var(--font-inter), sans-serif;
 }
 
-/* Chips row */
 .chipsRow {
     display: flex;
     flex-wrap: wrap;
     gap: 0.4rem;
-    padding: 0 0.25rem;
+    justify-content: center;
 }
 
 .chip {
     display: flex;
     align-items: center;
     gap: 0.3rem;
-    padding: 0.35rem 0.75rem;
+    padding: 0.4rem 0.85rem;
     border-radius: 50px;
     border: 1.5px solid var(--glass-border);
     background: var(--glass-bg);
     backdrop-filter: blur(8px);
     -webkit-backdrop-filter: blur(8px);
-    font-size: 0.8rem;
+    font-size: 0.82rem;
     font-weight: 600;
     font-family: var(--font-inter), sans-serif;
     color: var(--text-secondary);

@@ -64,7 +64,7 @@ export default function Map() {
     const [mapZoom, setMapZoom] = useState(null);
     const [userLocation, setUserLocation] = useState(null);
     const [locating, setLocating] = useState(false);
-    const [searchQuery, setSearchQuery] = useState("");
+
 
     useEffect(() => {
         goToCurrentLocation(true);
@@ -141,12 +141,7 @@ export default function Map() {
     // Compute visible markers
     const visibleFacilities = Object.entries(allFacilities)
         .filter(([queryName]) => activeThemes.has(queryName))
-        .flatMap(([, facs]) => facs)
-        .filter(fac => {
-            if (!searchQuery) return true;
-            const q = searchQuery.toLowerCase();
-            return fac.name.toLowerCase().includes(q) || fac.address.toLowerCase().includes(q) || fac.type.toLowerCase().includes(q);
-        });
+        .flatMap(([, facs]) => facs);
 
     const totalLoaded = Object.values(allFacilities).flat().length;
     const isLoading = loadingThemes.size > 0;
@@ -156,8 +151,6 @@ export default function Map() {
             <MapSearch
                 isLoading={isLoading}
                 facilityCount={visibleFacilities.length}
-                searchQuery={searchQuery}
-                onSearch={setSearchQuery}
                 themes={THEMES}
                 activeThemes={activeThemes}
                 onToggleTheme={toggleTheme}

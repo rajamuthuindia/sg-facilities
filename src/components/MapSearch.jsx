@@ -1,13 +1,11 @@
 "use client";
 
-import { Loader2, Search } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import styles from "./MapSearch.module.css";
 
 export default function MapSearch({
     isLoading,
     facilityCount,
-    searchQuery,
-    onSearch,
     themes,
     activeThemes,
     onToggleTheme,
@@ -15,22 +13,12 @@ export default function MapSearch({
 }) {
     return (
         <div className={styles.container}>
-            {/* Search Bar */}
-            <div className={`glass-panel ${styles.searchBar}`}>
+            {/* Status badge */}
+            <div className={styles.statusRow}>
                 {isLoading
-                    ? <Loader2 size={18} color="var(--primary-color)" className={styles.spinner} />
-                    : <Search size={18} color="var(--text-secondary)" />
+                    ? <span className={styles.badge}><Loader2 size={11} className={styles.spinner} /> Loading...</span>
+                    : facilityCount > 0 && <span className={styles.badge}>{facilityCount} locations</span>
                 }
-                <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => onSearch(e.target.value)}
-                    placeholder="Search by name or address..."
-                    className={styles.searchInput}
-                />
-                {facilityCount > 0 && (
-                    <span className={styles.badge}>{facilityCount}</span>
-                )}
             </div>
 
             {/* Theme Filter Chips */}

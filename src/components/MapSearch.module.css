@@ -1,0 +1,23 @@
+.searchContainer {
+    position: absolute;
+    top: 2rem;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 1000;
+    width: 90%;
+    max-width: 400px;
+}
+
+.searchInput {
+    border: none;
+    background: transparent;
+    outline: none;
+    color: var(--text-primary);
+    font-size: 1rem;
+    width: 100%;
+    font-family: var(--font-inter), sans-serif;
+}
+
+.searchInput::placeholder {
+    color: var(--text-secondary);
+}
